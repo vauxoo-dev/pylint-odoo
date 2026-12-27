@@ -1,4 +1,5 @@
 import os
+import re
 
 from astroid import nodes
 from pylint.checkers.base import BasicChecker, NameChecker
@@ -6,6 +7,10 @@ from pylint.checkers.variables import VariablesChecker
 from pylint_plugin_utils import suppress_message
 
 from .. import misc
+
+# Names that Odoo expects in odoo/modules/migration.py: x.y.z/pre-migration.py
+MIGRATION_SCRIPT_RE = re.compile(r"(pre|post|end)-.*\.py$")
+MIGRATION_VERSION_RE = re.compile(r"(saas~)?\d+(\.(saas~)?\d+)+$")
 
 
 def is_manifest_file(node):
@@ -33,7 +38,12 @@ def is_migration_path(node):
     """
 
     # get 'migrations' from 'module/migrations/x.y.z/pre-migration.py'
-    if os.path.basename(os.path.dirname(os.path.dirname(node.root().file))) != "migrations":
+    version_path, script = os.path.split(node.root().file)
+    parent_path, version = os.path.split(version_path)
+    # Odoo also runs 'module/upgrades/x.y.z/pre-migration.py' and, with
+    # --upgrade-path=folder, 'folder/module/x.y.z/pre-migration.py'
+    is_script = MIGRATION_SCRIPT_RE.match(script) and MIGRATION_VERSION_RE.match(version)
+    if os.path.basename(parent_path) != "migrations" and not is_script:
         return False
 
     # pre-migration.py

@@ -454,6 +454,32 @@ class TestMain:
         }
         self.assert_dict_equal(real_errors, expected_errors)
 
+    @pytest.mark.parametrize(
+        ["version_path", "expected_errors"],
+        [
+            # module/upgrades
+            ("test_module/upgrades/10.0.1.0.0", {"unused-argument": 1}),
+            # --upgrade-path=upgrade
+            ("upgrade/test_module/10.0.1.0.0", {"unused-argument": 1}),
+            ("upgrade/test_module/saas~18.2.1.0", {"unused-argument": 1}),
+            ("upgrade/test_module/0.0.0", {"unused-argument": 1}),
+            # Odoo does not run it: it is not the folder of a version
+            ("upgrade/test_module/scripts", {"invalid-name": 1, "unused-argument": 2}),
+        ],
+    )
+    def test_140_check_suppress_upgrades(self, tmp_path, version_path, expected_errors):
+        """Test the other folders where Odoo looks for migration scripts"""
+        script = Path(self.root_path_modules) / "test_module" / "migrations" / "10.0.1.0.0" / "pre-migration.py"
+        upgrade_script = tmp_path / version_path / script.name
+        upgrade_script.parent.mkdir(parents=True)
+        upgrade_script.write_text(script.read_text(encoding="utf-8"), encoding="utf-8")
+        extra_params = [
+            "--disable=all",
+            "--enable=invalid-name,unused-argument",
+        ]
+        pylint_res = self.run_pylint([str(upgrade_script)], extra_params)
+        self.assert_dict_equal(pylint_res.linter.stats.by_msg, expected_errors)
+
     def test_140_check_migrations_is_not_odoo_module(self):
         """Checking that migrations folder is not considered a odoo module
         Related to https://github.com/OCA/pylint-odoo/issues/357"""
